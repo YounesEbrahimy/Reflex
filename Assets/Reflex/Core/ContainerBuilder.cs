@@ -140,7 +140,7 @@ namespace Reflex.Core
 
         internal ContainerBuilder RegisterValue(object value, Type[] contracts)
         {
-            Assert.IsTrue(contracts != null && contracts.Length > 0);
+            Assert.IsTrue(contracts is { Length: > 0 });
             var resolver = new SingletonValueResolver(value);
             return Add(value.GetType(), contracts, resolver);
         }
