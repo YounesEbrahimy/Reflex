@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Reflex.DataTypes.Interfaces;
 using Reflex.Enums;
 using Reflex.Factories.Mono;
 using Reflex.Factories.Plain;
 using Reflex.Generics;
+using Reflex.Generics.Interfaces;
 using Reflex.Pools;
+using Reflex.Pools.Interfaces;
 using Reflex.Pools.Mono;
 using Reflex.Resolvers;
 using UnityEngine;
@@ -205,45 +208,46 @@ namespace Reflex.Core
         }
 
         public void Bind<T1, TConcrete>(Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy)
+            where TConcrete : T1
         {
             RegisterType(typeof(TConcrete), new[] { typeof(T1) }, lifeTime, resolution);
         }
 
         public void Bind<T1, T2, TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy)
+            Resolution resolution = Resolution.Lazy) where TConcrete : T1, T2
         {
             RegisterType(typeof(TConcrete), new[] { typeof(T1), typeof(T2) }, lifeTime, resolution);
         }
 
         public void Bind<T1, T2, T3, TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy)
+            Resolution resolution = Resolution.Lazy) where TConcrete : T1, T2, T3
         {
             RegisterType(typeof(TConcrete), new[] { typeof(T1), typeof(T2), typeof(T3) }, lifeTime, resolution);
         }
 
         public void Bind<T1, T2, T3, T4, TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy)
+            Resolution resolution = Resolution.Lazy) where TConcrete : T1, T2, T3, T4
         {
             RegisterType(typeof(TConcrete), new[] { typeof(T1), typeof(T2), typeof(T3), typeof(T4) }, lifeTime,
                 resolution);
         }
 
         public void Bind<T1, T2, T3, T4, T5, TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy)
+            Resolution resolution = Resolution.Lazy) where TConcrete : T1, T2, T3, T4, T5
         {
             RegisterType(typeof(TConcrete), new[] { typeof(T1), typeof(T2), typeof(T3), typeof(T4), typeof(T5) },
                 lifeTime, resolution);
         }
 
         public void Bind<T1, T2, T3, T4, T5, T6, TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy)
+            Resolution resolution = Resolution.Lazy) where TConcrete : T1, T2, T3, T4, T5, T6
         {
             RegisterType(typeof(TConcrete),
                 new[] { typeof(T1), typeof(T2), typeof(T3), typeof(T4), typeof(T5), typeof(T6) }, lifeTime, resolution);
         }
 
         public void Bind<T1, T2, T3, T4, T5, T6, T7, TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy)
+            Resolution resolution = Resolution.Lazy) where TConcrete : T1, T2, T3, T4, T5, T6, T7
         {
             RegisterType(typeof(TConcrete),
                 new[] { typeof(T1), typeof(T2), typeof(T3), typeof(T4), typeof(T5), typeof(T6), typeof(T7) }, lifeTime,
@@ -255,7 +259,7 @@ namespace Reflex.Core
             RegisterValue(instance);
         }
 
-        public void BindInstanceTo<T>(object instance)
+        public void BindInstanceTo<T>(T instance)
         {
             RegisterValue(instance, new[] { typeof(T) });
         }
@@ -263,14 +267,46 @@ namespace Reflex.Core
         public void BindInterFaces<TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
             Resolution resolution = Resolution.Lazy)
         {
-            RegisterType(typeof(TConcrete), typeof(TConcrete).GetInterfaces(), lifeTime, resolution);
+            RegisterType(typeof(TConcrete), GetEligibleInterfaces(typeof(TConcrete)), lifeTime, resolution);
         }
 
         public void BindInterFacesAndSelf<TConcrete>(Lifetime lifeTime = Lifetime.Singleton,
             Resolution resolution = Resolution.Lazy)
         {
-            var contracts = typeof(TConcrete).GetInterfaces().Append(typeof(TConcrete)).ToArray();
-            RegisterType(typeof(TConcrete), contracts, lifeTime, resolution);
+            RegisterType(typeof(TConcrete), GetEligibleInterfaces(typeof(TConcrete), includeSelf: true), lifeTime,
+                resolution);
+        }
+
+        private static Type[] GetEligibleInterfaces(Type type, bool includeSelf = false)
+        {
+            var interfaces = type.GetInterfaces();
+            var result = new List<Type>(includeSelf ? interfaces.Length + 1 : interfaces.Length);
+            foreach (var @interface in interfaces)
+            {
+                if (IsFrameworkLifecycleInterface(@interface))
+                {
+                    continue;
+                }
+
+                result.Add(@interface);
+            }
+
+            if (includeSelf)
+            {
+                result.Add(type);
+            }
+
+            return result.ToArray();
+        }
+
+        private static bool IsFrameworkLifecycleInterface(Type @interface)
+        {
+            if (@interface == typeof(IDisposable) || @interface == typeof(IInitializable))
+            {
+                return true;
+            }
+
+            return @interface.IsGenericType;
         }
 
         #endregion
