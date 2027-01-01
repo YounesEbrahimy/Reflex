@@ -22,9 +22,9 @@ namespace Reflex.Resolvers
         public object Resolve(Container resolvingContainer)
         {
             Diagnosis.IncrementResolutions(this);
-            var instance = _factory.Invoke(resolvingContainer);
+            var instance = _factory.Invoke(DeclaringContainer);
             resolvingContainer.Disposables.TryAdd(instance);
-            AttributeInjector.Inject(instance, resolvingContainer);
+            AttributeInjector.Inject(instance, DeclaringContainer);
             if (instance is IInitializable initializable) initializable.Initialize();
             Diagnosis.RegisterInstance(this, instance);
             return instance;

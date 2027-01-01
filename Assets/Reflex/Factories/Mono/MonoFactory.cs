@@ -18,8 +18,8 @@ namespace Reflex.Factories.Mono
         public T Create(TData data)
         {
             var clone = CreateBasePrefab(out var originalState, original);
-            InjectClone(clone.gameObject, container, factoryScope, data);
             clone.Data = data;
+            InjectClone(clone.gameObject, container, factoryScope, data);
             return SetOriginalState(clone, originalState);
         }
     }

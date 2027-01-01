@@ -363,5 +363,52 @@ namespace Reflex.EditModeTests
 
             instance2.Should().NotBeSameAs(instance1);
         }
+
+        [Test]
+        public void ConstructGeneric_ShouldInjectAndInitializeOnce()
+        {
+            var log = new System.Collections.Generic.List<string>();
+            var builder = SetupBuilder();
+            builder.BindInstance(log);
+            var container = builder.Build();
+
+            var instance = container.Construct<CombinationTestClass>();
+
+            instance.IsInitialized.Should().BeTrue();
+            instance.DependencyWasNotNullDuringInitialization.Should().BeTrue();
+            log.Should().HaveCount(1, "Construct<T>() should call Initialize() exactly once.");
+        }
+
+        [Test]
+        public void ConstructByType_ShouldInjectAndInitializeOnce()
+        {
+            var log = new System.Collections.Generic.List<string>();
+            var builder = SetupBuilder();
+            builder.BindInstance(log);
+            var container = builder.Build();
+
+            var instance = (CombinationTestClass)container.Construct(typeof(CombinationTestClass));
+
+            instance.IsInitialized.Should().BeTrue();
+            instance.DependencyWasNotNullDuringInitialization.Should().BeTrue();
+            log.Should().HaveCount(1, "Construct(Type) should call Initialize() exactly once.");
+        }
+
+        [Test]
+        [TestCase(Lifetime.Singleton)]
+        [TestCase(Lifetime.Scoped)]
+        [TestCase(Lifetime.Transient)]
+        public void BindType_ShouldInitializeExactlyOnce_ForAllLifetimes(Lifetime lifetime)
+        {
+            var log = new System.Collections.Generic.List<string>();
+            var builder = SetupBuilder();
+            builder.BindInstance(log);
+            builder.Bind<CombinationTestClass>(lifetime, Resolution.Lazy);
+            var container = builder.Build();
+
+            container.Single<CombinationTestClass>();
+
+            log.Should().HaveCount(1, "Type resolvers must not double-call Initialize() now that Construct() invokes it.");
+        }
     }
 }

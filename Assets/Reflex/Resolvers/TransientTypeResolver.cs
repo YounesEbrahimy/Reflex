@@ -1,13 +1,14 @@
 using System;
+using Reflex.Caching;
 using Reflex.Core;
 using Reflex.Enums;
-using Reflex.Generics.Interfaces;
 
 namespace Reflex.Resolvers
 {
     internal sealed class TransientTypeResolver : IResolver
     {
         private readonly Type _concreteType;
+        private TypeConstructionInfo _constructionInfo;
         public Lifetime Lifetime => Lifetime.Transient;
         public Container DeclaringContainer { get; set; }
         public Resolution Resolution => Resolution.Lazy;
@@ -21,9 +22,9 @@ namespace Reflex.Resolvers
         public object Resolve(Container resolvingContainer)
         {
             Diagnosis.IncrementResolutions(this);
-            var instance = DeclaringContainer.Construct(_concreteType);
+            _constructionInfo ??= TypeConstructionInfoCache.Get(_concreteType);
+            var instance = DeclaringContainer.Construct(_concreteType, _constructionInfo);
             resolvingContainer.Disposables.TryAdd(instance);
-            if (instance is IInitializable initializable) initializable.Initialize();
             Diagnosis.RegisterInstance(this, instance);
             return instance;
         }

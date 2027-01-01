@@ -13,7 +13,7 @@ namespace Reflex.Factories.Plain
         {
         }
 
-        public void Setup(Container container)
+        internal void Setup(Container container)
         {
             this.container = container;
         }
@@ -23,9 +23,9 @@ namespace Reflex.Factories.Plain
             container = null;
         }
 
-        protected static T CreateInstance()
+        protected static T CreateInstance(Container container)
         {
-            return (T)Activator.CreateInstance(typeof(T));
+            return (T)ConstructorInjector.Construct(typeof(T), container);
         }
 
         protected static T ProcessInstance(T instance, Container container)

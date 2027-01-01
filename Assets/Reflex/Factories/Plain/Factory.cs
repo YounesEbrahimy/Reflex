@@ -6,7 +6,7 @@ namespace Reflex.Factories.Plain
     {
         public T Create()
         {
-            var instance = CreateInstance();
+            var instance = CreateInstance(container);
             return ProcessInstance(instance, container);
         }
     }
@@ -15,7 +15,7 @@ namespace Reflex.Factories.Plain
     {
         public T Create(TData data)
         {
-            var instance = CreateInstance();
+            var instance = CreateInstance(container);
             instance.Data = data;
             return ProcessInstance(instance, container);
         }

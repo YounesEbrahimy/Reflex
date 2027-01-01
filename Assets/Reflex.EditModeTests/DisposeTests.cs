@@ -87,5 +87,17 @@ namespace Reflex.EditModeTests
             container.Dispose();
             service.Disposed.Should().Be(1);
         }
+
+#if UNITY_EDITOR
+        [Test]
+        public void RootContainer_ShouldBeRemovedFromRootContainers_WhenDisposed()
+        {
+            var container = new ContainerBuilder().Build();
+            Container.RootContainers.Should().Contain(container);
+
+            container.Dispose();
+            Container.RootContainers.Should().NotContain(container);
+        }
+#endif
     }
 }

@@ -1,4 +1,7 @@
+using Reflex.DataTypes.Interfaces;
 using Reflex.Exceptions;
+using Reflex.Generics.Interfaces;
+using Reflex.Pools.Interfaces;
 using FluentAssertions;
 using NUnit.Framework;
 using Reflex.Enums;
@@ -43,6 +46,15 @@ namespace Reflex.EditModeTests
 
         private class SimpleConcrete
         {
+        }
+
+        private class LifecycleAndServiceClass : I1, IDisposable, IInitializable, IPoolable, IData<string>
+        {
+            public string Data { get; set; }
+            public void Dispose() { }
+            public void Initialize() { }
+            public void OnSpawn() { }
+            public void OnDespawn() { }
         }
 
         [Test]
@@ -266,6 +278,42 @@ namespace Reflex.EditModeTests
             res1.Should().BeOfType<MultiInterfaceClass>();
             concrete.Should().BeOfType<MultiInterfaceClass>();
             res1.Should().BeSameAs(concrete);
+        }
+
+        [Test]
+        public void BindInstanceTo_ValueType_ShouldResolveAsContract()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInstanceTo<int>(42);
+            var container = builder.Build();
+
+            container.Single<int>().Should().Be(42);
+        }
+
+        [Test]
+        public void BindInterfaces_ShouldExcludeFrameworkLifecycleInterfaces()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInterFaces<LifecycleAndServiceClass>(Lifetime.Singleton);
+            var container = builder.Build();
+
+            container.HasBinding<I1>().Should().BeTrue();
+            container.HasBinding<IDisposable>().Should().BeFalse();
+            container.HasBinding<IInitializable>().Should().BeFalse();
+            container.HasBinding<LifecycleAndServiceClass>().Should().BeFalse();
+        }
+
+        [Test]
+        public void BindInterfacesAndSelf_ShouldBindSelfAndExcludeFrameworkLifecycleInterfaces()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInterFacesAndSelf<LifecycleAndServiceClass>(Lifetime.Singleton);
+            var container = builder.Build();
+
+            container.HasBinding<I1>().Should().BeTrue();
+            container.HasBinding<LifecycleAndServiceClass>().Should().BeTrue();
+            container.HasBinding<IDisposable>().Should().BeFalse();
+            container.HasBinding<IInitializable>().Should().BeFalse();
         }
     }
 }

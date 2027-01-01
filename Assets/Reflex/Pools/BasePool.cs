@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Reflex.Enums;
 using Reflex.Pools.Interfaces;
 using Reflex.Core;
 using System;
@@ -13,23 +14,37 @@ namespace Reflex.Pools
         protected int minSize;
         protected int maxSize;
         protected int preWarmSize;
+        protected int retainLimit;
+        private bool _isDisposed;
+
+        protected bool IsDisposed => _isDisposed;
 
         private protected BasePool()
         {
         }
 
-        public void Setup(Container container, int minSize, int maxSize, int preWarmSize)
+        internal void Setup(Container container, int minSize, int maxSize, int preWarmSize,
+            PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize)
         {
+            ValidateSizes(minSize, maxSize, preWarmSize);
+
             this.container = container;
             this.minSize = minSize;
             this.maxSize = maxSize;
             this.preWarmSize = preWarmSize;
+            retainLimit = retentionPolicy switch
+            {
+                PoolRetentionPolicy.MinSize => minSize,
+                PoolRetentionPolicy.PreWarmSize => preWarmSize,
+                PoolRetentionPolicy.MaxSize => maxSize,
+                _ => throw new ArgumentOutOfRangeException(nameof(retentionPolicy), retentionPolicy,
+                    "Unhandled PoolRetentionPolicy.")
+            };
 
-            ValidateSizes();
             PreWarm();
         }
 
-        private void ValidateSizes()
+        internal static void ValidateSizes(int minSize, int maxSize, int preWarmSize)
         {
             if (minSize < 0)
                 throw new ArgumentOutOfRangeException(nameof(minSize), "MinSize cannot be negative.");
@@ -40,6 +55,12 @@ namespace Reflex.Pools
             if (preWarmSize < minSize || preWarmSize > maxSize)
                 throw new ArgumentOutOfRangeException(nameof(preWarmSize),
                     "PreWarmSize must be between MinSize and MaxSize.");
+        }
+
+        protected void ThrowIfDisposed()
+        {
+            if (_isDisposed)
+                throw new ObjectDisposedException(GetType().Name);
         }
 
         private void PreWarm()
@@ -54,6 +75,7 @@ namespace Reflex.Pools
 
         public T Take()
         {
+            ThrowIfDisposed();
             var instance = inactive.Count > 0 ? inactive.Pop() : CreateInstance();
             OnTake(instance);
             if (instance is IPoolable poolable)
@@ -66,12 +88,13 @@ namespace Reflex.Pools
 
         public void Return(T instance)
         {
+            ThrowIfDisposed();
             if (instance is IPoolable poolable)
             {
                 poolable.OnDespawn();
             }
 
-            if (inactive.Count >= maxSize)
+            if (inactive.Count >= retainLimit)
             {
                 DestroyInstance(instance);
             }
@@ -84,6 +107,9 @@ namespace Reflex.Pools
 
         public virtual void Dispose()
         {
+            if (_isDisposed) return;
+            _isDisposed = true;
+
             while (inactive.Count > 0)
             {
                 DestroyInstance(inactive.Pop());

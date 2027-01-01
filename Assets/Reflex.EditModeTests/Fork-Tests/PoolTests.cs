@@ -1,4 +1,5 @@
 using Reflex.DataTypes.Interfaces;
+using Reflex.Enums;
 using Reflex.Generics.Interfaces;
 using Reflex.Pools.Interfaces;
 using Reflex.Pools.Plain;
@@ -223,6 +224,211 @@ namespace Reflex.EditModeTests
         private class InjectedItem
         {
             [Reflex.Attributes.Inject] public string InjectedString { get; private set; }
+        }
+
+        [Test]
+        public void RetentionPolicy_MinSize_ShouldRetainOnlyUpToMinSize()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<PoolableItem, Pool<PoolableItem>>(
+                minSize: 1, maxSize: 5, preWarmSize: 2, retentionPolicy: PoolRetentionPolicy.MinSize);
+            var container = builder.Build();
+            var pool = container.Single<Pool<PoolableItem>>();
+
+            var item1 = pool.Take();
+            var item2 = pool.Take();
+
+            pool.Return(item1);
+            pool.Return(item2);
+
+            item1.DisposeCount.Should().Be(0);
+            item2.DisposeCount.Should().Be(1);
+        }
+
+        [Test]
+        public void RetentionPolicy_PreWarmSize_ShouldRetainOnlyUpToPreWarmSize()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<PoolableItem, Pool<PoolableItem>>(
+                minSize: 0, maxSize: 5, preWarmSize: 2, retentionPolicy: PoolRetentionPolicy.PreWarmSize);
+            var container = builder.Build();
+            var pool = container.Single<Pool<PoolableItem>>();
+
+            var item1 = pool.Take();
+            var item2 = pool.Take();
+            var item3 = pool.Take();
+
+            pool.Return(item1);
+            pool.Return(item2);
+            pool.Return(item3);
+
+            item1.DisposeCount.Should().Be(0);
+            item2.DisposeCount.Should().Be(0);
+            item3.DisposeCount.Should().Be(1);
+        }
+
+        [Test]
+        public void RetentionPolicy_MaxSize_ShouldRetainUpToMaxSize()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<PoolableItem, Pool<PoolableItem>>(
+                minSize: 0, maxSize: 2, preWarmSize: 1, retentionPolicy: PoolRetentionPolicy.MaxSize);
+            var container = builder.Build();
+            var pool = container.Single<Pool<PoolableItem>>();
+
+            var item1 = pool.Take();
+            var item2 = pool.Take();
+            var item3 = pool.Take();
+
+            pool.Return(item1);
+            pool.Return(item2);
+            pool.Return(item3);
+
+            item1.DisposeCount.Should().Be(0);
+            item2.DisposeCount.Should().Be(0);
+            item3.DisposeCount.Should().Be(1);
+        }
+
+        [Test]
+        public void RetentionPolicy_InvalidEnumValue_ShouldThrow()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<SimpleItem, Pool<SimpleItem>>(retentionPolicy: (PoolRetentionPolicy)999);
+            var container = builder.Build();
+
+            Action act = () => container.Single<Pool<SimpleItem>>();
+            act.Should().Throw<ArgumentOutOfRangeException>();
+        }
+
+        [Test]
+        public void Take_AfterDispose_ShouldThrowObjectDisposedException()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<SimpleItem, Pool<SimpleItem>>();
+            var container = builder.Build();
+            var pool = container.Single<Pool<SimpleItem>>();
+
+            pool.Dispose();
+
+            Action act = () => pool.Take();
+            act.Should().Throw<ObjectDisposedException>();
+        }
+
+        [Test]
+        public void TakeWithData_AfterDispose_ShouldThrowObjectDisposedException()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<DataItem, Pool<string, DataItem>>();
+            var container = builder.Build();
+            var pool = container.Single<Pool<string, DataItem>>();
+
+            pool.Dispose();
+
+            Action act = () => pool.Take("data");
+            act.Should().Throw<ObjectDisposedException>();
+        }
+
+        [Test]
+        public void Return_AfterDispose_ShouldThrowObjectDisposedException()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<SimpleItem, Pool<SimpleItem>>();
+            var container = builder.Build();
+            var pool = container.Single<Pool<SimpleItem>>();
+
+            var item = pool.Take();
+            pool.Dispose();
+
+            Action act = () => pool.Return(item);
+            act.Should().Throw<ObjectDisposedException>();
+        }
+
+        [Test]
+        public void Dispose_CalledTwice_ShouldNotThrowOrDoubleDisposeItems()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindPool<PoolableItem, Pool<PoolableItem>>();
+            var container = builder.Build();
+            var pool = container.Single<Pool<PoolableItem>>();
+
+            var item = pool.Take();
+            pool.Return(item);
+
+            pool.Dispose();
+            pool.Dispose();
+
+            item.DisposeCount.Should().Be(1);
+        }
+
+        private class DummyScriptableObject : UnityEngine.ScriptableObject
+        {
+        }
+
+        [Test]
+        public void BindPool_UnityObjectType_ShouldThrowInvalidOperationException()
+        {
+            var builder = new ContainerBuilder();
+            Action act = () => builder.BindPool<DummyScriptableObject, Pool<DummyScriptableObject>>();
+            act.Should().Throw<InvalidOperationException>();
+        }
+
+        private class ConstructorInjectedItem : IInitializable
+        {
+            public string CtorValue { get; }
+            public int InitCount { get; private set; }
+
+            public ConstructorInjectedItem(string value)
+            {
+                CtorValue = value;
+            }
+
+            public void Initialize() => InitCount++;
+        }
+
+        private class ConstructorInjectedDataItem : IData<int>, IPoolable, IInitializable
+        {
+            public int Data { get; set; }
+            public string CtorValue { get; }
+            public int InitCount { get; private set; }
+            public int DataInOnSpawn { get; private set; }
+
+            public ConstructorInjectedDataItem(string value)
+            {
+                CtorValue = value;
+            }
+
+            public void Initialize() => InitCount++;
+            public void OnSpawn() => DataInOnSpawn = Data;
+            public void OnDespawn() { }
+        }
+
+        [Test]
+        public void Pool_ShouldSupportConstructorInjection()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedViaCtor");
+            builder.BindPool<ConstructorInjectedItem, Pool<ConstructorInjectedItem>>();
+            var container = builder.Build();
+
+            var item = container.Single<Pool<ConstructorInjectedItem>>().Take();
+
+            item.CtorValue.Should().Be("InjectedViaCtor");
+            item.InitCount.Should().Be(1);
+        }
+
+        [Test]
+        public void PoolWithData_ShouldSupportConstructorInjection()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedViaCtor");
+            builder.BindPool<ConstructorInjectedDataItem, Pool<int, ConstructorInjectedDataItem>>();
+            var container = builder.Build();
+
+            var item = container.Single<Pool<int, ConstructorInjectedDataItem>>().Take(77);
+
+            item.CtorValue.Should().Be("InjectedViaCtor");
+            item.DataInOnSpawn.Should().Be(77);
+            item.InitCount.Should().Be(1);
         }
     }
 }
