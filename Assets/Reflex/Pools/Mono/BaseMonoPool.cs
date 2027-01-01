@@ -23,11 +23,9 @@ namespace Reflex.Pools.Mono
 
         protected override T CreateInstance()
         {
-            var wasActive = prefab.gameObject.activeSelf;
-            prefab.gameObject.SetActive(false);
-
-            var instance = Object.Instantiate(prefab, poolRoot);
-            prefab.gameObject.SetActive(wasActive);
+            var instance = Object.Instantiate(prefab, PoolParent.Staging);
+            instance.gameObject.SetActive(false);
+            instance.transform.SetParent(poolRoot, worldPositionStays: false);
 
             GameObjectInjector.InjectRecursive(instance.gameObject, container);
 

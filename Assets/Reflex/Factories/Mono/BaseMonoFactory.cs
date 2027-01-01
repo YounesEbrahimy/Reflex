@@ -34,9 +34,14 @@ namespace Reflex.Factories.Mono
         {
             state = original.gameObject.activeSelf;
             original.gameObject.SetActive(false);
-            var clone = Object.Instantiate(original.gameObject);
-            original.gameObject.SetActive(state);
-            return clone.GetComponent<T>();
+            try
+            {
+                return Object.Instantiate(original);
+            }
+            finally
+            {
+                original.gameObject.SetActive(state);
+            }
         }
 
         protected static void InjectClone(GameObject clone, Container container, bool factoryScope)

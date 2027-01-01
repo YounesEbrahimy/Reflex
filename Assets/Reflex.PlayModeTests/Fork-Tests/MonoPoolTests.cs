@@ -77,6 +77,40 @@ namespace Reflex.PlayModeTests
             public void OnDespawn() { }
         }
 
+        private class LifecycleTrackedItem : MonoBehaviour
+        {
+            [Reflex.Attributes.Inject] public string InjectedValue { get; private set; }
+            public int AwakeCount { get; private set; }
+            public int OnEnableCount { get; private set; }
+            public int OnDisableCount { get; private set; }
+            public string InjectedInAwake { get; private set; }
+            public string InjectedInOnEnable { get; private set; }
+
+            private void Awake()
+            {
+                AwakeCount++;
+                InjectedInAwake = InjectedValue;
+            }
+
+            private void OnEnable()
+            {
+                OnEnableCount++;
+                InjectedInOnEnable = InjectedValue;
+            }
+
+            private void OnDisable()
+            {
+                OnDisableCount++;
+            }
+
+            public void ResetCounts()
+            {
+                AwakeCount = 0;
+                OnEnableCount = 0;
+                OnDisableCount = 0;
+            }
+        }
+
         private class InjectedItem : MonoBehaviour
         {
             [Reflex.Attributes.Inject] public string InjectedString { get; private set; }
@@ -315,6 +349,128 @@ namespace Reflex.PlayModeTests
 
             var item = pool.Take();
             item.InjectedString.Should().Be("InjectedString");
+        }
+
+        [Test]
+        public void StagingParent_ShouldBeInactiveChildOfPoolParentRoot_InDontDestroyOnLoad()
+        {
+            var staging = PoolParent.Staging;
+            staging.Should().NotBeNull();
+            ((object)staging.parent).Should().BeSameAs(PoolParent.Root);
+            staging.gameObject.activeSelf.Should().BeFalse();
+            PoolParent.Root.gameObject.scene.name.Should().Be("DontDestroyOnLoad");
+        }
+
+        [Test]
+        public void PreWarm_ShouldNotTriggerAwakeOrOnEnable_UntilTake_AndShouldInjectBeforeLifecycle()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<LifecycleTrackedItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedValue");
+            builder.BindMonoPool<LifecycleTrackedItem, MonoPool<LifecycleTrackedItem>>(comp, minSize: 0, maxSize: 10, preWarmSize: 1);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<LifecycleTrackedItem>>();
+
+            var poolRoot = PoolParent.Root.Find($"[MonoPool<{typeof(LifecycleTrackedItem).Name}>]");
+            poolRoot.childCount.Should().Be(1);
+            var preWarmed = poolRoot.GetChild(0).GetComponent<LifecycleTrackedItem>();
+            preWarmed.AwakeCount.Should().Be(0);
+            preWarmed.OnEnableCount.Should().Be(0);
+            preWarmed.gameObject.activeSelf.Should().BeFalse();
+            preWarmed.gameObject.activeInHierarchy.Should().BeFalse();
+
+            var taken = pool.Take();
+            taken.Should().BeSameAs(preWarmed);
+            taken.gameObject.activeSelf.Should().BeTrue();
+            taken.gameObject.activeInHierarchy.Should().BeTrue();
+            taken.AwakeCount.Should().Be(1);
+            taken.OnEnableCount.Should().Be(1);
+            taken.InjectedInAwake.Should().Be("InjectedValue");
+            taken.InjectedInOnEnable.Should().Be("InjectedValue");
+
+            pool.Return(taken);
+            taken.OnDisableCount.Should().Be(1);
+
+            var reused = pool.Take();
+            reused.Should().BeSameAs(taken);
+            reused.AwakeCount.Should().Be(1);
+            reused.OnEnableCount.Should().Be(2);
+        }
+
+        [Test]
+        public void PreWarmAndOnDemandTake_ShouldNotMutateTemplateOrTriggerTemplateLifecycle()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<LifecycleTrackedItem>();
+            comp.ResetCounts();
+
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedValue");
+            builder.BindMonoPool<LifecycleTrackedItem, MonoPool<LifecycleTrackedItem>>(comp, minSize: 0, maxSize: 10, preWarmSize: 2);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<LifecycleTrackedItem>>();
+
+            // Template untouched after PreWarm
+            prefab.activeSelf.Should().BeTrue();
+            comp.OnDisableCount.Should().Be(0);
+            comp.OnEnableCount.Should().Be(0);
+
+            // Take all pre-warmed + trigger on-demand CreateInstance()
+            pool.Take();
+            pool.Take();
+            var onDemand = pool.Take();
+
+            prefab.activeSelf.Should().BeTrue();
+            comp.OnDisableCount.Should().Be(0);
+            comp.OnEnableCount.Should().Be(0);
+            onDemand.AwakeCount.Should().Be(1);
+            onDemand.OnEnableCount.Should().Be(1);
+            onDemand.InjectedInAwake.Should().Be("InjectedValue");
+        }
+
+        [Test]
+        public void Take_ShouldPreserveTemplateTransform()
+        {
+            prefab = new GameObject("Prefab");
+            prefab.transform.position = new Vector3(1f, 2f, 3f);
+            prefab.transform.rotation = Quaternion.Euler(0f, 45f, 0f);
+            prefab.transform.localScale = new Vector3(2f, 3f, 4f);
+            var comp = prefab.AddComponent<SimpleItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<SimpleItem, MonoPool<SimpleItem>>(comp, minSize: 0, maxSize: 5, preWarmSize: 1);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<SimpleItem>>();
+
+            var item = pool.Take();
+            item.transform.localPosition.Should().Be(prefab.transform.position);
+            Quaternion.Angle(item.transform.localRotation, prefab.transform.rotation).Should().BeLessThan(0.01f);
+            item.transform.localScale.Should().Be(prefab.transform.localScale);
+        }
+
+        [Test]
+        public void InactivePrefab_ShouldPreWarmInactive_AndActivateOnTake()
+        {
+            prefab = new GameObject("InactivePrefab");
+            prefab.SetActive(false);
+            var comp = prefab.AddComponent<LifecycleTrackedItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedValue");
+            builder.BindMonoPool<LifecycleTrackedItem, MonoPool<LifecycleTrackedItem>>(comp, minSize: 0, maxSize: 5, preWarmSize: 1);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<LifecycleTrackedItem>>();
+
+            prefab.activeSelf.Should().BeFalse();
+            var item = pool.Take();
+            prefab.activeSelf.Should().BeFalse();
+            item.gameObject.activeSelf.Should().BeTrue();
+            item.gameObject.activeInHierarchy.Should().BeTrue();
+            item.AwakeCount.Should().Be(1);
+            item.OnEnableCount.Should().Be(1);
+            item.InjectedInAwake.Should().Be("InjectedValue");
         }
     }
 }

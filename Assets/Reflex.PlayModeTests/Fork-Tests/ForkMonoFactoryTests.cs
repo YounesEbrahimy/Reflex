@@ -7,8 +7,10 @@ using FluentAssertions;
 using NUnit.Framework;
 using Reflex.Enums;
 using Reflex.Core;
-using UnityEngine;
 using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Reflex.PlayModeTests
 {
@@ -91,6 +93,33 @@ namespace Reflex.PlayModeTests
         }
 
         private class InterfaceDataMonoFactory : MonoFactory<IFactoryPayload, InterfaceDataMonoBehaviour>
+        {
+        }
+
+        private class LifecycleOrderMonoBehaviour : MonoBehaviour
+        {
+            [Inject] public IDependency Dependency { get; private set; }
+            public List<string> ExecutionOrder { get; } = new();
+            public IDependency DependencyInAwake { get; private set; }
+            public IDependency DependencyInOnEnable { get; private set; }
+
+            [Inject]
+            private void Construct() => ExecutionOrder.Add("Inject");
+
+            private void Awake()
+            {
+                ExecutionOrder.Add("Awake");
+                DependencyInAwake = Dependency;
+            }
+
+            private void OnEnable()
+            {
+                ExecutionOrder.Add("OnEnable");
+                DependencyInOnEnable = Dependency;
+            }
+        }
+
+        private class LifecycleOrderMonoFactory : MonoFactory<LifecycleOrderMonoBehaviour>
         {
         }
 
@@ -469,6 +498,144 @@ namespace Reflex.PlayModeTests
             finally
             {
                 if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
+            }
+        }
+
+        [Test]
+        public void Create_ShouldInjectBeforeAwakeAndOnEnable_RestoreOriginalState_AndSpawnInActiveScene()
+        {
+            GameObject prefabGo = null;
+            LifecycleOrderMonoBehaviour clone = null;
+            try
+            {
+                prefabGo = new GameObject("Prefab");
+                var component = prefabGo.AddComponent<LifecycleOrderMonoBehaviour>();
+
+                var builder = new ContainerBuilder();
+                builder.Bind<IDependency, Dependency>(Lifetime.Singleton);
+                builder.BindMonoFactory<LifecycleOrderMonoBehaviour, LifecycleOrderMonoFactory>(component);
+                var container = builder.Build();
+
+                var factory = container.Single<LifecycleOrderMonoFactory>();
+                clone = factory.Create();
+
+                prefabGo.activeSelf.Should().BeTrue();
+                clone.gameObject.activeSelf.Should().BeTrue();
+                clone.gameObject.activeInHierarchy.Should().BeTrue();
+                clone.gameObject.scene.Should().Be(SceneManager.GetActiveScene());
+                string.Join(",", clone.ExecutionOrder).Should().Be("Inject,Awake,OnEnable");
+                clone.DependencyInAwake.Should().NotBeNull();
+                clone.DependencyInOnEnable.Should().NotBeNull();
+            }
+            finally
+            {
+                if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
+            }
+        }
+
+        [Test]
+        public void Create_WithInactiveOriginal_ShouldReturnInactiveClone_WithoutRunningAwakeOrOnEnable()
+        {
+            GameObject prefabGo = null;
+            LifecycleOrderMonoBehaviour clone = null;
+            try
+            {
+                prefabGo = new GameObject("InactivePrefab");
+                prefabGo.SetActive(false);
+                var component = prefabGo.AddComponent<LifecycleOrderMonoBehaviour>();
+
+                var builder = new ContainerBuilder();
+                builder.Bind<IDependency, Dependency>(Lifetime.Singleton);
+                builder.BindMonoFactory<LifecycleOrderMonoBehaviour, LifecycleOrderMonoFactory>(component);
+                var container = builder.Build();
+
+                var factory = container.Single<LifecycleOrderMonoFactory>();
+                clone = factory.Create();
+
+                prefabGo.activeSelf.Should().BeFalse();
+                clone.gameObject.activeSelf.Should().BeFalse();
+                clone.Dependency.Should().NotBeNull();
+                string.Join(",", clone.ExecutionOrder).Should().Be("Inject");
+                clone.gameObject.scene.Should().Be(SceneManager.GetActiveScene());
+            }
+            finally
+            {
+                if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
+            }
+        }
+
+        [Test]
+        public void Create_ShouldPreserveOriginalTransform()
+        {
+            GameObject prefabGo = null;
+            TestMonoBehaviour clone = null;
+            try
+            {
+                prefabGo = new GameObject("Prefab");
+                prefabGo.transform.position = new Vector3(4f, 5f, 6f);
+                prefabGo.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                prefabGo.transform.localScale = new Vector3(2f, 2f, 2f);
+                var component = prefabGo.AddComponent<TestMonoBehaviour>();
+
+                var builder = new ContainerBuilder();
+                builder.Bind<IDependency, Dependency>(Lifetime.Singleton);
+                builder.BindMonoFactory<TestMonoBehaviour, TestMonoFactory>(component);
+                var container = builder.Build();
+
+                var factory = container.Single<TestMonoFactory>();
+                clone = factory.Create();
+
+                clone.transform.position.Should().Be(prefabGo.transform.position);
+                Quaternion.Angle(clone.transform.rotation, prefabGo.transform.rotation).Should().BeLessThan(0.01f);
+                clone.transform.localScale.Should().Be(prefabGo.transform.localScale);
+            }
+            finally
+            {
+                if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
+            }
+        }
+
+        [Test]
+        public void Create_BurstOf100Instances_ShouldAllBeInjectedActiveAndInActiveScene()
+        {
+            GameObject prefabGo = null;
+            var clones = new List<LifecycleOrderMonoBehaviour>(100);
+            try
+            {
+                prefabGo = new GameObject("Prefab");
+                var component = prefabGo.AddComponent<LifecycleOrderMonoBehaviour>();
+
+                var builder = new ContainerBuilder();
+                builder.Bind<IDependency, Dependency>(Lifetime.Singleton);
+                builder.BindMonoFactory<LifecycleOrderMonoBehaviour, LifecycleOrderMonoFactory>(component);
+                var container = builder.Build();
+
+                var factory = container.Single<LifecycleOrderMonoFactory>();
+                var activeScene = SceneManager.GetActiveScene();
+
+                for (var i = 0; i < 100; i++)
+                {
+                    var clone = factory.Create();
+                    clones.Add(clone);
+                    clone.gameObject.activeSelf.Should().BeTrue();
+                    clone.gameObject.scene.Should().Be(activeScene);
+                    clone.DependencyInAwake.Should().NotBeNull();
+                    clone.DependencyInOnEnable.Should().NotBeNull();
+                }
+
+                prefabGo.activeSelf.Should().BeTrue();
+            }
+            finally
+            {
+                for (var i = 0; i < clones.Count; i++)
+                {
+                    if (clones[i] != null) Object.DestroyImmediate(clones[i].gameObject);
+                }
+
                 if (prefabGo != null) Object.DestroyImmediate(prefabGo);
             }
         }
