@@ -340,8 +340,8 @@ namespace Reflex.PlayModeTests
             }
             finally
             {
-                if (clone != null) Object.Destroy(clone.gameObject);
-                if (prefabGo != null) Object.Destroy(prefabGo);
+                if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
             }
         }
 

@@ -371,5 +371,64 @@ namespace Reflex.EditModeTests
             Action act = () => builder.BindPool<DummyScriptableObject, Pool<DummyScriptableObject>>();
             act.Should().Throw<InvalidOperationException>();
         }
+
+        private class ConstructorInjectedItem : IInitializable
+        {
+            public string CtorValue { get; }
+            public int InitCount { get; private set; }
+
+            public ConstructorInjectedItem(string value)
+            {
+                CtorValue = value;
+            }
+
+            public void Initialize() => InitCount++;
+        }
+
+        private class ConstructorInjectedDataItem : IData<int>, IPoolable, IInitializable
+        {
+            public int Data { get; set; }
+            public string CtorValue { get; }
+            public int InitCount { get; private set; }
+            public int DataInOnSpawn { get; private set; }
+
+            public ConstructorInjectedDataItem(string value)
+            {
+                CtorValue = value;
+            }
+
+            public void Initialize() => InitCount++;
+            public void OnSpawn() => DataInOnSpawn = Data;
+            public void OnDespawn() { }
+        }
+
+        [Test]
+        public void Pool_ShouldSupportConstructorInjection()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedViaCtor");
+            builder.BindPool<ConstructorInjectedItem, Pool<ConstructorInjectedItem>>();
+            var container = builder.Build();
+
+            var item = container.Single<Pool<ConstructorInjectedItem>>().Take();
+
+            item.CtorValue.Should().Be("InjectedViaCtor");
+            item.InitCount.Should().Be(1);
+        }
+
+        [Test]
+        public void PoolWithData_ShouldSupportConstructorInjection()
+        {
+            var builder = new ContainerBuilder();
+            builder.BindInstance("InjectedViaCtor");
+            builder.BindPool<ConstructorInjectedDataItem, Pool<int, ConstructorInjectedDataItem>>();
+            var container = builder.Build();
+
+            var item = container.Single<Pool<int, ConstructorInjectedDataItem>>().Take(77);
+
+            item.CtorValue.Should().Be("InjectedViaCtor");
+            item.DataInOnSpawn.Should().Be(77);
+            item.InitCount.Should().Be(1);
+        }
     }
 }

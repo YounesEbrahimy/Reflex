@@ -4,6 +4,7 @@ using System.Linq;
 using Reflex.Exceptions;
 using Reflex.Extensions;
 using Reflex.Generics;
+using Reflex.Generics.Interfaces;
 using Reflex.Injectors;
 using Reflex.Logging;
 using Reflex.Resolvers;
@@ -91,6 +92,11 @@ namespace Reflex.Core
         {
             var instance = ConstructorInjector.Construct(concrete, this);
             AttributeInjector.Inject(instance, this);
+            if (instance is IInitializable initializable)
+            {
+                initializable.Initialize();
+            }
+
             return instance;
         }
 

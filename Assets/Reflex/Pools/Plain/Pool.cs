@@ -10,7 +10,7 @@ namespace Reflex.Pools.Plain
     {
         protected override T CreateInstance()
         {
-            var instance = (T)Activator.CreateInstance(typeof(T));
+            var instance = (T)ConstructorInjector.Construct(typeof(T), container);
             AttributeInjector.Inject(instance, container);
             if (instance is IInitializable initializable)
             {
@@ -41,7 +41,7 @@ namespace Reflex.Pools.Plain
     {
         protected override T CreateInstance()
         {
-            var instance = (T)Activator.CreateInstance(typeof(T));
+            var instance = (T)ConstructorInjector.Construct(typeof(T), container);
             AttributeInjector.Inject(instance, container);
             if (instance is IInitializable initializable)
             {
