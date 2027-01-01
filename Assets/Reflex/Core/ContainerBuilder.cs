@@ -1,14 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Reflex.DataTypes.Interfaces;
 using Reflex.Enums;
 using Reflex.Factories.Mono;
 using Reflex.Factories.Plain;
 using Reflex.Generics;
 using Reflex.Generics.Interfaces;
 using Reflex.Pools;
-using Reflex.Pools.Interfaces;
 using Reflex.Pools.Mono;
 using Reflex.Resolvers;
 using UnityEngine;
@@ -301,12 +299,7 @@ namespace Reflex.Core
 
         private static bool IsFrameworkLifecycleInterface(Type @interface)
         {
-            if (@interface == typeof(IDisposable) || @interface == typeof(IInitializable))
-            {
-                return true;
-            }
-
-            return @interface.IsGenericType;
+            return @interface == typeof(IDisposable) || @interface == typeof(IInitializable);
         }
 
         #endregion
