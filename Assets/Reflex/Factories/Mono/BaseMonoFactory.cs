@@ -39,26 +39,50 @@ namespace Reflex.Factories.Mono
             return clone.GetComponent<T>();
         }
 
-        protected static void InjectClone(GameObject clone, Container container, bool factoryScope,
-            object factoryData = null)
+        protected static void InjectClone(GameObject clone, Container container, bool factoryScope)
         {
             if (factoryScope)
             {
-                var scope = clone.GetComponent<FactoryScope>();
-                if (!scope)
-                    throw new MissingComponentException(
-                        $"No component of type {nameof(FactoryScope)} was found on the object!");
-                container = container.Scope(builder =>
-                {
-                    builder.SetName($"{typeof(T)} ({clone.GetHashCode()})");
-                    scope.InstallBindings(builder);
-                    if (factoryData != null) builder.BindInstance(factoryData);
-                    ReflexLogger.Log($"Factory ({typeof(T)}) Bindings Installed", LogLevel.Info, clone);
-                });
-                scope.scopeContainer = container;
+                container = CreateFactoryScopeContainer(clone, container, static _ => { });
             }
 
             GameObjectInjector.InjectRecursive(clone, container);
+        }
+
+        protected static void InjectClone<TData>(GameObject clone, Container container, bool factoryScope,
+            TData factoryData)
+        {
+            if (factoryScope)
+            {
+                container = CreateFactoryScopeContainer(clone, container, builder =>
+                {
+                    if (factoryData != null)
+                    {
+                        builder.RegisterValue(factoryData, new[] { typeof(TData) });
+                    }
+                });
+            }
+
+            GameObjectInjector.InjectRecursive(clone, container);
+        }
+
+        private static Container CreateFactoryScopeContainer(GameObject clone, Container parentContainer,
+            Action<ContainerBuilder> installData)
+        {
+            var scope = clone.GetComponent<FactoryScope>();
+            if (!scope)
+                throw new MissingComponentException(
+                    $"No component of type {nameof(FactoryScope)} was found on the object!");
+
+            var scopeContainer = parentContainer.Scope(builder =>
+            {
+                builder.SetName($"{typeof(T)} ({clone.GetHashCode()})");
+                scope.InstallBindings(builder);
+                installData?.Invoke(builder);
+                ReflexLogger.Log($"Factory ({typeof(T)}) Bindings Installed", LogLevel.Info, clone);
+            });
+            scope.scopeContainer = scopeContainer;
+            return scopeContainer;
         }
 
         protected static T SetOriginalState(T clone, bool state)

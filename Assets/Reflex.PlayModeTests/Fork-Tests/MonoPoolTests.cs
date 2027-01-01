@@ -64,6 +64,19 @@ namespace Reflex.PlayModeTests
             public void OnDespawn() => DespawnCount++;
         }
 
+        private class LifecycleDataItem : MonoBehaviour, IData<string>, IPoolable
+        {
+            public string Data { get; set; }
+            public string DataInAwake { get; private set; }
+            public string DataInOnEnable { get; private set; }
+            public string DataInOnSpawn { get; private set; }
+
+            private void Awake() => DataInAwake = Data;
+            private void OnEnable() => DataInOnEnable = Data;
+            public void OnSpawn() => DataInOnSpawn = Data;
+            public void OnDespawn() { }
+        }
+
         private class InjectedItem : MonoBehaviour
         {
             [Reflex.Attributes.Inject] public string InjectedString { get; private set; }
@@ -261,6 +274,30 @@ namespace Reflex.PlayModeTests
             item2.Should().BeSameAs(item);
             item2.Data.Should().Be("Goodbye MonoPool");
             item2.SpawnCount.Should().Be(2);
+        }
+
+        [Test]
+        public void PoolWithData_ShouldAssignDataBeforeAwakeOnEnableAndOnSpawn()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<LifecycleDataItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<LifecycleDataItem, MonoPool<string, LifecycleDataItem>>(comp, minSize: 0, maxSize: 10, preWarmSize: 1);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<string, LifecycleDataItem>>();
+
+            var item = pool.Take("First");
+            item.DataInAwake.Should().Be("First");
+            item.DataInOnEnable.Should().Be("First");
+            item.DataInOnSpawn.Should().Be("First");
+
+            pool.Return(item);
+
+            var reusedItem = pool.Take("Second");
+            reusedItem.Should().BeSameAs(item);
+            reusedItem.DataInOnEnable.Should().Be("Second");
+            reusedItem.DataInOnSpawn.Should().Be("Second");
         }
 
         [Test]

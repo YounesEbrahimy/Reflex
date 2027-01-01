@@ -49,6 +49,51 @@ namespace Reflex.PlayModeTests
         {
         }
 
+        private class LifecycleDataMonoBehaviour : MonoBehaviour, IData<TestMonoData>
+        {
+            public TestMonoData Data { get; set; }
+            public TestMonoData DataInInjectMethod { get; private set; }
+            public TestMonoData DataInAwake { get; private set; }
+            public TestMonoData DataInOnEnable { get; private set; }
+
+            [Inject]
+            private void Construct() => DataInInjectMethod = Data;
+
+            private void Awake() => DataInAwake = Data;
+            private void OnEnable() => DataInOnEnable = Data;
+        }
+
+        private class LifecycleDataMonoFactory : MonoFactory<TestMonoData, LifecycleDataMonoBehaviour>
+        {
+        }
+
+        private interface IFactoryPayload
+        {
+            string Value { get; }
+        }
+
+        private class ConcreteFactoryPayload : IFactoryPayload
+        {
+            public string Value { get; set; }
+        }
+
+        private class InterfaceDataMonoBehaviour : MonoBehaviour, IData<IFactoryPayload>
+        {
+            public IFactoryPayload Data { get; set; }
+            [Inject] public IFactoryPayload InjectedPayload { get; set; }
+        }
+
+        private class InterfaceDataFactoryScope : FactoryScope
+        {
+            public override void InstallBindings(ContainerBuilder builder)
+            {
+            }
+        }
+
+        private class InterfaceDataMonoFactory : MonoFactory<IFactoryPayload, InterfaceDataMonoBehaviour>
+        {
+        }
+
         private interface IScopedDependency
         {
         }
@@ -356,6 +401,75 @@ namespace Reflex.PlayModeTests
                 if (p3 != null) Object.DestroyImmediate(p3);
                 if (p2 != null) Object.DestroyImmediate(p2);
                 if (p1 != null) Object.DestroyImmediate(p1);
+            }
+        }
+
+        [Test]
+        public void Create_ParameterizedMonoFactory_ShouldAssignDataBeforeInjectAwakeAndOnEnable()
+        {
+            GameObject prefabGo = null;
+            LifecycleDataMonoBehaviour clone = null;
+            try
+            {
+                prefabGo = new GameObject("Prefab");
+                var component = prefabGo.AddComponent<LifecycleDataMonoBehaviour>();
+
+                var builder = new ContainerBuilder();
+                builder.BindMonoFactory<LifecycleDataMonoBehaviour, LifecycleDataMonoFactory>(component,
+                    hasFactoryScope: false);
+                var container = builder.Build();
+
+                var factory = container.Single<LifecycleDataMonoFactory>();
+                var testData = new TestMonoData { Label = "Boss", ID = 99 };
+
+                clone = factory.Create(testData);
+
+                clone.DataInInjectMethod.Label.Should().Be("Boss");
+                clone.DataInInjectMethod.ID.Should().Be(99);
+                clone.DataInAwake.Label.Should().Be("Boss");
+                clone.DataInAwake.ID.Should().Be(99);
+                clone.DataInOnEnable.Label.Should().Be("Boss");
+                clone.DataInOnEnable.ID.Should().Be(99);
+            }
+            finally
+            {
+                if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
+            }
+        }
+
+        [Test]
+        public void Create_ParameterizedMonoFactoryWithScopeAndInterfaceData_ShouldBindDeclaredContractOnly()
+        {
+            GameObject prefabGo = null;
+            InterfaceDataMonoBehaviour clone = null;
+            try
+            {
+                prefabGo = new GameObject("Prefab");
+                var component = prefabGo.AddComponent<InterfaceDataMonoBehaviour>();
+                prefabGo.AddComponent<InterfaceDataFactoryScope>();
+
+                var builder = new ContainerBuilder();
+                builder.BindMonoFactory<InterfaceDataMonoBehaviour, InterfaceDataMonoFactory>(component,
+                    hasFactoryScope: true);
+                var container = builder.Build();
+
+                var factory = container.Single<InterfaceDataMonoFactory>();
+                var payload = new ConcreteFactoryPayload { Value = "PayloadValue" };
+
+                clone = factory.Create(payload);
+
+                clone.Data.Should().BeSameAs(payload);
+                clone.InjectedPayload.Should().BeSameAs(payload);
+
+                var scope = clone.GetComponent<InterfaceDataFactoryScope>();
+                scope.scopeContainer.HasBinding<IFactoryPayload>().Should().BeTrue();
+                scope.scopeContainer.HasBinding<ConcreteFactoryPayload>().Should().BeFalse();
+            }
+            finally
+            {
+                if (clone != null) Object.DestroyImmediate(clone.gameObject);
+                if (prefabGo != null) Object.DestroyImmediate(prefabGo);
             }
         }
     }

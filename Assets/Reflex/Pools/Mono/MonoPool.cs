@@ -13,8 +13,8 @@ namespace Reflex.Pools.Mono
         public T Take(TData data)
         {
             var instance = inactive.Count > 0 ? inactive.Pop() : CreateInstance();
-            OnTake(instance);
             instance.Data = data;
+            OnTake(instance);
             if (instance is IPoolable poolable)
             {
                 poolable.OnSpawn();
