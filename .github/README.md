@@ -29,12 +29,12 @@ This fork brings signature changes along with new features and quality-of-life i
 2. Click the **+** button → **Add package from git URL ...**
 3. Enter:
    ```
-   https://github.com/YounesEbrahimy/Reflex.git?path=/Assets/Reflex/#14.5.0
+   https://github.com/YounesEbrahimy/Reflex.git?path=/Assets/Reflex/#14.5.1
    ```
 
 ### Manual
 
-Download the latest .unitypackage file form [Releases](https://github.com/YounesEbrahimy/Reflex/releases), And import it
+Download the latest .unitypackage file from [Releases](https://github.com/YounesEbrahimy/Reflex/releases), And import it
 in your project.
 
 ---
@@ -59,9 +59,7 @@ public class GameService : IInitializable
 
 ### How & When it Executes
 
-When the container resolves a type or factory (Singleton, Scoped, or Transient), it performs construction, runs
-attribute injection, and then checks if the resolved instance implements `IInitializable`. If it does, `Initialize()` is
-invoked.
+When the container resolves or constructs a type (Singleton, Scoped, Transient, `Container.Construct<T>()`, or `Container.Construct(Type)`), or resolves a factory binding, it performs construction, runs attribute injection, and then checks if the instance implements `IInitializable`. If it does, `Initialize()` is invoked. Plain `Factory` and `Pool` creation also invoke `Initialize()` after construction and attribute injection.
 
 > [!NOTE]
 > **Exceptions (When `Initialize()` is NOT called):**
@@ -87,7 +85,7 @@ To create and register a C# Plain Factory, follow the steps below:
 
 #### A. Standard `Factory<T>`
 
-Used to instantiate objects without passing any runtime parameters.
+Used to instantiate objects without passing any runtime parameters. Plain factories support both constructor injection and `[Inject]` attribute injection (via `ConstructorInjector`).
 
 1. **Define the Class & Factory**:
 
@@ -142,12 +140,11 @@ public class PlayerSpawner
 
 #### B. Parameterized `Factory<TData, T>`
 
-Used to pass runtime parameters (`TData`) to the created object. The target class must implement `IData<TData>`.
+Used to pass runtime parameters (`TData`) to the created object. The target class must implement `IData<TData>`. Plain factories support constructor injection and `[Inject]` attribute injection; `Data` is assigned after construction and before attribute injection and `Initialize()`.
 
 1. **Define the Data, Class, & Factory**:
 
 ```csharp
-using Reflex.Factories;
 using Reflex.Factories.Plain;
 using Reflex.DataTypes.Interfaces;
 
@@ -287,7 +284,7 @@ public struct EnemyData
 // Component must implement IData<TData>
 public class Enemy : MonoBehaviour, IData<EnemyData>
 {
-    public EnemyData Data { get; set; } // Automatically populated by the factory
+    public EnemyData Data { get; set; } // Automatically populated before [Inject], Awake(), and OnEnable()
     
     [Inject] private readonly IAudioService _audioService;
 }
@@ -367,7 +364,9 @@ scope unique to that cloned instance.
    }
    ```
 4. **Data Injection**: If using `MonoFactory<TData, T>`, the `TData` instance is automatically registered into the child
-   scope's container, allowing child components of the prefab to inject `TData` directly.
+   scope's container strictly under the declared contract type `typeof(TData)` (not the runtime concrete subtype),
+   allowing child components of the prefab to inject `TData` directly. `Data` is also assigned on the clone component
+   before `[Inject]` methods/properties, `Awake()`, and `OnEnable()`.
 5. **Automatic Disposal**: When the cloned GameObject is destroyed, `FactoryScope.OnDestroy()` automatically disposes of
    the child container, cleaning up scoped disposables and preventing memory leaks.
 
@@ -382,7 +381,30 @@ Unity `MonoBehaviour` prefabs, featuring automatic lifecycle management and data
 
 #### A. Standard `Pool<T>`
 
-Used to pool plain C# objects without any runtime parameters. It optimally reuses instances without creating garbage.
+Used to pool plain C# objects without any runtime parameters. It optimally reuses instances without creating garbage and supports both constructor injection and `[Inject]` attribute injection.
+
+> [!NOTE]
+> Calling `Take()`, `Take(TData)`, or `Return(instance)` after a pool has been disposed throws `ObjectDisposedException`.
+
+### Retention Policy (`PoolRetentionPolicy`)
+
+Both `BindPool` and `BindMonoPool` accept an optional `retentionPolicy` parameter that controls how many inactive instances are kept when `Return(instance)` is called (excess instances are disposed/destroyed):
+
+| Value | Behavior |
+|:---|:---|
+| `PoolRetentionPolicy.MaxSize` *(default)* | Retains returned instances up to `maxSize`. |
+| `PoolRetentionPolicy.PreWarmSize` | Retains returned instances up to `preWarmSize`. |
+| `PoolRetentionPolicy.MinSize` | Retains returned instances up to `minSize`. |
+
+```csharp
+using Reflex.Enums;
+
+builder.BindPool<Bullet, Pool<Bullet>>(
+    minSize: 5,
+    maxSize: 50,
+    preWarmSize: 10,
+    retentionPolicy: PoolRetentionPolicy.PreWarmSize);
+```
 
 1. **Define the Class & IPoolable**:
 
@@ -563,7 +585,7 @@ public struct EnemyData { public int Health; }
 
 public class Enemy : MonoBehaviour, IData<EnemyData>, IPoolable
 {
-    public EnemyData Data { get; set; } // Populated automatically before OnSpawn
+    public EnemyData Data { get; set; } // Automatically populated before Awake(), OnEnable(), and OnSpawn()
     
     public void OnSpawn() { }
     public void OnDespawn() { }
@@ -610,23 +632,23 @@ public class Spawner : MonoBehaviour
 
 ## 4. 🔩 Updated Binding API
 
-To provide a cleaner, more fluent syntax, the original `Register*` methods in `ContainerBuilder` have been made
+To provide a cleaner, simpler syntax, the original `Register*` methods in `ContainerBuilder` have been made
 `internal`. A new public set of `Bind` methods replaces them.
 
 ### Binding API Methods
 
-| Method Signature                        | Description                                                                                                                         |
-|:----------------------------------------|:------------------------------------------------------------------------------------------------------------------------------------|
-| `Bind<TConcrete>(...)`                  | Binds a type to itself.                                                                                                             |
-| `Bind<TContract, TConcrete>(...)`       | Binds a concrete type to a specific interface contract (supports overloads up to 7 contracts, e.g. `Bind<T1, T2, ..., TConcrete>`). |
-| `BindInstance(object instance)`         | Registers an existing object instance as a singleton.                                                                               |
-| `BindInstanceTo<T>(object instance)`    | Registers an existing instance to a specific interface contract.                                                                    |
-| `BindInterFaces<TConcrete>(...)`        | Binds a type to all interfaces it implements.                                                                                       |
-| `BindInterFacesAndSelf<TConcrete>(...)` | Binds a type to all interfaces it implements, plus itself.                                                                          |
-| `BindFactory<T, TFactory>(...)`         | Registers a custom plain C# class factory.                                                                                          |
-| `BindMonoFactory<T, TFactory>(...)`     | Registers a custom MonoBehaviour factory.                                                                                           |
-| `BindPool<T, TPool>(...)`               | Registers a custom plain C# class pool.                                                                                             |
-| `BindMonoPool<T, TPool>(...)`           | Registers a custom MonoBehaviour pool.                                                                                              |
+| Method Signature                        | Description                                                                                                                                                                                                   |
+|:----------------------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Bind<TConcrete>(...)`                  | Binds a type to itself.                                                                                                                                                                                       |
+| `Bind<TContract, TConcrete>(...)`       | Binds a concrete type to one or more contracts (overloads up to 7 contracts: `Bind<T1, T2, ..., TConcrete>`) with compile-time generic constraints (`where TConcrete : T1, ...`).                             |
+| `BindInstance(object instance)`         | Registers an existing object instance as a singleton.                                                                                                                                                         |
+| `BindInstanceTo<T>(T instance)`         | Registers an existing instance to a specific interface/contract type `T`.                                                                                                                                     |
+| `BindInterFaces<TConcrete>(...)`        | Binds a type to all interfaces it implements, excluding `IDisposable` and `IInitializable`.                                                                                                                   |
+| `BindInterFacesAndSelf<TConcrete>(...)` | Binds a type to all interfaces it implements (excluding `IDisposable` and `IInitializable`), plus itself.                                                                                                     |
+| `BindFactory<T, TFactory>(...)`         | Registers a custom plain C# class factory (`TFactory : BaseFactory<T>, new()`). Rejects `UnityEngine.Object` types (including `MonoBehaviour` and `ScriptableObject`).                                        |
+| `BindMonoFactory<T, TFactory>(...)`     | Registers a custom `MonoBehaviour` factory (`TFactory : BaseMonoFactory<T>, new()`). Validates `original != null` at bind time (`ArgumentNullException`).                                                     |
+| `BindPool<T, TPool>(...)`               | Registers a custom plain C# class pool (`TPool : BasePool<T>, new()`) with optional `PoolRetentionPolicy`. Rejects `UnityEngine.Object` types (including `MonoBehaviour` and `ScriptableObject`).             |
+| `BindMonoPool<T, TPool>(...)`           | Registers a custom `MonoBehaviour` pool (`TPool : BaseMonoPool<T>, new()`) with optional `PoolRetentionPolicy`. Validates `prefab != null` at bind time (`ArgumentNullException`).                          |
 
 ### Registration Examples
 
