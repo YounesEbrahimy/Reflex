@@ -307,18 +307,18 @@ namespace Reflex.Core
         #region Factories
 
         public void BindFactory<T, TFactory>(Lifetime lifeTime = Lifetime.Singleton,
-            Resolution resolution = Resolution.Lazy) where TFactory : BaseFactory<T>
+            Resolution resolution = Resolution.Lazy) where TFactory : BaseFactory<T>, new()
         {
-            if (typeof(MonoBehaviour).IsAssignableFrom(typeof(T)))
+            if (typeof(UnityEngine.Object).IsAssignableFrom(typeof(T)))
                 throw new InvalidOperationException(
-                    $"Cannot use BindFactory for MonoBehaviour types like {typeof(T).Name}. Use BindMonoFactory instead.");
+                    $"Cannot use BindFactory for UnityEngine.Object types like {typeof(T).Name}. Use BindMonoFactory for MonoBehaviour types.");
 
             RegisterFactory<TFactory>(CreateFactory, lifeTime, resolution);
             return;
 
             TFactory CreateFactory(Container container)
             {
-                var factory = (TFactory)Activator.CreateInstance(typeof(TFactory));
+                var factory = new TFactory();
                 factory.Setup(container);
                 return factory;
             }
@@ -326,14 +326,18 @@ namespace Reflex.Core
 
         public void BindMonoFactory<T, TFactory>(T original, bool hasFactoryScope = false,
             Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy)
-            where TFactory : BaseMonoFactory<T> where T : MonoBehaviour
+            where TFactory : BaseMonoFactory<T>, new() where T : MonoBehaviour
         {
+            if (original == null)
+                throw new ArgumentNullException(nameof(original),
+                    $"Original prefab for {typeof(TFactory).Name} cannot be null.");
+
             RegisterFactory<TFactory>(CreateMonoFactory, lifeTime, resolution);
             return;
 
             TFactory CreateMonoFactory(Container container)
             {
-                var factory = (TFactory)Activator.CreateInstance(typeof(TFactory));
+                var factory = new TFactory();
                 factory.Setup(container, original, hasFactoryScope);
                 return factory;
             }
@@ -345,18 +349,18 @@ namespace Reflex.Core
 
         public void BindPool<T, TPool>(int minSize = 0, int maxSize = int.MaxValue, int preWarmSize = 0,
             Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy,
-            PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize) where TPool : BasePool<T>
+            PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize) where TPool : BasePool<T>, new()
         {
-            if (typeof(MonoBehaviour).IsAssignableFrom(typeof(T)))
+            if (typeof(UnityEngine.Object).IsAssignableFrom(typeof(T)))
                 throw new InvalidOperationException(
-                    $"Cannot use BindPool for MonoBehaviour types like {typeof(T).Name}. Use BindMonoPool instead.");
+                    $"Cannot use BindPool for UnityEngine.Object types like {typeof(T).Name}. Use BindMonoPool for MonoBehaviour types.");
 
             RegisterFactory<TPool>(CreatePool, lifeTime, resolution);
             return;
 
             TPool CreatePool(Container container)
             {
-                var pool = (TPool)Activator.CreateInstance(typeof(TPool));
+                var pool = new TPool();
                 pool.Setup(container, minSize, maxSize, preWarmSize, retentionPolicy);
                 return pool;
             }
@@ -365,14 +369,18 @@ namespace Reflex.Core
         public void BindMonoPool<T, TPool>(T prefab, int minSize = 0, int maxSize = int.MaxValue, int preWarmSize = 0,
             Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy,
             PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize)
-            where TPool : BaseMonoPool<T> where T : MonoBehaviour
+            where TPool : BaseMonoPool<T>, new() where T : MonoBehaviour
         {
+            if (prefab == null)
+                throw new ArgumentNullException(nameof(prefab),
+                    $"Prefab for {typeof(TPool).Name} cannot be null.");
+
             RegisterFactory<TPool>(CreateMonoPool, lifeTime, resolution);
             return;
 
             TPool CreateMonoPool(Container container)
             {
-                var pool = (TPool)Activator.CreateInstance(typeof(TPool));
+                var pool = new TPool();
                 pool.Setup(container, prefab, minSize, maxSize, preWarmSize, retentionPolicy);
                 return pool;
             }

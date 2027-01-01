@@ -1,3 +1,4 @@
+using System;
 using Reflex.DataTypes.Interfaces;
 using Reflex.Generics.Interfaces;
 using Reflex.Factories.Plain;
@@ -6,6 +7,7 @@ using FluentAssertions;
 using NUnit.Framework;
 using Reflex.Enums;
 using Reflex.Core;
+using UnityEngine;
 
 namespace Reflex.EditModeTests
 {
@@ -94,6 +96,22 @@ namespace Reflex.EditModeTests
             ((IData<SimplePlayerData>)player).Data.Name.Should().Be("Joseph");
             ((IData<SimplePlayerData>)player).Data.Score.Should().Be(100);
             player.Initialized.Should().BeTrue();
+        }
+
+        private class DummyScriptableObject : ScriptableObject
+        {
+        }
+
+        private class DummyScriptableObjectFactory : Factory<DummyScriptableObject>
+        {
+        }
+
+        [Test]
+        public void BindFactory_UnityObjectType_ShouldThrowInvalidOperationException()
+        {
+            var builder = new ContainerBuilder();
+            Action act = () => builder.BindFactory<DummyScriptableObject, DummyScriptableObjectFactory>();
+            act.Should().Throw<InvalidOperationException>();
         }
     }
 }

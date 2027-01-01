@@ -626,5 +626,13 @@ namespace Reflex.PlayModeTests
                 if (item != null) Object.DestroyImmediate(item.gameObject);
             }
         }
+
+        [Test]
+        public void BindMonoPool_WithNullPrefab_ShouldThrowArgumentNullException()
+        {
+            var builder = new ContainerBuilder();
+            Action act = () => builder.BindMonoPool<SimpleItem, MonoPool<SimpleItem>>(null);
+            act.Should().Throw<ArgumentNullException>();
+        }
     }
 }

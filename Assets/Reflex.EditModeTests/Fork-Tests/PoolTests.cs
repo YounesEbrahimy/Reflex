@@ -359,5 +359,17 @@ namespace Reflex.EditModeTests
 
             item.DisposeCount.Should().Be(1);
         }
+
+        private class DummyScriptableObject : UnityEngine.ScriptableObject
+        {
+        }
+
+        [Test]
+        public void BindPool_UnityObjectType_ShouldThrowInvalidOperationException()
+        {
+            var builder = new ContainerBuilder();
+            Action act = () => builder.BindPool<DummyScriptableObject, Pool<DummyScriptableObject>>();
+            act.Should().Throw<InvalidOperationException>();
+        }
     }
 }

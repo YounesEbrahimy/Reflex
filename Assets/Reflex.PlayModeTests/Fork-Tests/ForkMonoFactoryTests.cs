@@ -639,5 +639,13 @@ namespace Reflex.PlayModeTests
                 if (prefabGo != null) Object.DestroyImmediate(prefabGo);
             }
         }
+
+        [Test]
+        public void BindMonoFactory_WithNullOriginal_ShouldThrowArgumentNullException()
+        {
+            var builder = new ContainerBuilder();
+            Action act = () => builder.BindMonoFactory<TestMonoBehaviour, TestMonoFactory>(null);
+            act.Should().Throw<ArgumentNullException>();
+        }
     }
 }

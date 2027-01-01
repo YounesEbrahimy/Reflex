@@ -65,6 +65,12 @@ namespace Reflex.Core
             ResolversByContract.Clear();
             Disposables.Dispose();
             IsDisposed = true;
+#if UNITY_EDITOR
+            if (Parent == null)
+            {
+                RootContainers.Remove(this);
+            }
+#endif
             ReflexLogger.Log($"Container {Name} disposed", LogLevel.Info);
         }
 
