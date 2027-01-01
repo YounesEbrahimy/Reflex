@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Reflex.Caching;
 using Reflex.Exceptions;
 using Reflex.Extensions;
 using Reflex.Generics;
@@ -90,7 +91,12 @@ namespace Reflex.Core
 
         public object Construct(Type concrete)
         {
-            var instance = ConstructorInjector.Construct(concrete, this);
+            return Construct(concrete, TypeConstructionInfoCache.Get(concrete));
+        }
+
+        internal object Construct(Type concrete, TypeConstructionInfo info)
+        {
+            var instance = ConstructorInjector.Construct(concrete, info, this);
             AttributeInjector.Inject(instance, this);
             if (instance is IInitializable initializable)
             {
@@ -108,7 +114,7 @@ namespace Reflex.Core
             }
 
             var resolvers = GetResolvers(type);
-            var lastResolver = resolvers.Last();
+            var lastResolver = resolvers[resolvers.Count - 1];
             var resolved = lastResolver.Resolve(this);
             return resolved;
         }
@@ -159,7 +165,7 @@ namespace Reflex.Core
                 : Enumerable.Empty<TContract>();
         }
 
-        private IEnumerable<IResolver> GetResolvers(Type contract)
+        private List<IResolver> GetResolvers(Type contract)
         {
             if (ResolversByContract.TryGetValue(contract, out var resolvers))
             {
