@@ -12,6 +12,7 @@ namespace Reflex.Pools.Mono
     {
         public T Take(TData data)
         {
+            ThrowIfDisposed();
             var instance = inactive.Count > 0 ? inactive.Pop() : CreateInstance();
             instance.Data = data;
             OnTake(instance);

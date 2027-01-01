@@ -1,3 +1,4 @@
+using Reflex.Enums;
 using Reflex.Injectors;
 using Reflex.Core;
 using UnityEngine;
@@ -9,8 +10,11 @@ namespace Reflex.Pools.Mono
         private T prefab;
         private Transform poolRoot;
 
-        public void Setup(Container container, T prefab, int minSize, int maxSize, int preWarmSize)
+        internal void Setup(Container container, T prefab, int minSize, int maxSize, int preWarmSize,
+            PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize)
         {
+            ValidateSizes(minSize, maxSize, preWarmSize);
+
             this.prefab = prefab;
 
             var poolName = $"[MonoPool<{typeof(T).Name}>]";
@@ -18,7 +22,7 @@ namespace Reflex.Pools.Mono
             go.transform.SetParent(PoolParent.Root);
             poolRoot = go.transform;
 
-            base.Setup(container, minSize, maxSize, preWarmSize);
+            base.Setup(container, minSize, maxSize, preWarmSize, retentionPolicy);
         }
 
         protected override T CreateInstance()

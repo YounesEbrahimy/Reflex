@@ -315,7 +315,8 @@ namespace Reflex.Core
         #region Pools
 
         public void BindPool<T, TPool>(int minSize = 0, int maxSize = int.MaxValue, int preWarmSize = 0,
-            Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy) where TPool : BasePool<T>
+            Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy,
+            PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize) where TPool : BasePool<T>
         {
             if (typeof(MonoBehaviour).IsAssignableFrom(typeof(T)))
                 throw new InvalidOperationException(
@@ -327,13 +328,14 @@ namespace Reflex.Core
             TPool CreatePool(Container container)
             {
                 var pool = (TPool)Activator.CreateInstance(typeof(TPool));
-                pool.Setup(container, minSize, maxSize, preWarmSize);
+                pool.Setup(container, minSize, maxSize, preWarmSize, retentionPolicy);
                 return pool;
             }
         }
 
         public void BindMonoPool<T, TPool>(T prefab, int minSize = 0, int maxSize = int.MaxValue, int preWarmSize = 0,
-            Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy)
+            Lifetime lifeTime = Lifetime.Singleton, Resolution resolution = Resolution.Lazy,
+            PoolRetentionPolicy retentionPolicy = PoolRetentionPolicy.MaxSize)
             where TPool : BaseMonoPool<T> where T : MonoBehaviour
         {
             RegisterFactory<TPool>(CreateMonoPool, lifeTime, resolution);
@@ -342,7 +344,7 @@ namespace Reflex.Core
             TPool CreateMonoPool(Container container)
             {
                 var pool = (TPool)Activator.CreateInstance(typeof(TPool));
-                pool.Setup(container, prefab, minSize, maxSize, preWarmSize);
+                pool.Setup(container, prefab, minSize, maxSize, preWarmSize, retentionPolicy);
                 return pool;
             }
         }

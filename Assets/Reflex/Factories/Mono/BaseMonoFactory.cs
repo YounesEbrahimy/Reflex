@@ -17,7 +17,7 @@ namespace Reflex.Factories.Mono
         {
         }
 
-        public void Setup(Container container, T original, bool factoryScope)
+        internal void Setup(Container container, T original, bool factoryScope)
         {
             this.container = container;
             this.original = original;

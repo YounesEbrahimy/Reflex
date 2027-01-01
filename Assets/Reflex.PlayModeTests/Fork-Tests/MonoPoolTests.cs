@@ -472,5 +472,159 @@ namespace Reflex.PlayModeTests
             item.OnEnableCount.Should().Be(1);
             item.InjectedInAwake.Should().Be("InjectedValue");
         }
+
+        [Test]
+        public void InvalidSizes_ShouldNotLeakPoolRootGameObject()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<SimpleItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<SimpleItem, MonoPool<SimpleItem>>(comp, minSize: 5, maxSize: 4);
+            container = builder.Build();
+
+            Action act = () => container.Single<MonoPool<SimpleItem>>();
+            act.Should().Throw<ArgumentOutOfRangeException>();
+
+            var poolRoot = GameObject.Find($"[MonoPool<{typeof(SimpleItem).Name}>]");
+            (poolRoot == null).Should().BeTrue();
+        }
+
+        [UnityTest]
+        public IEnumerator RetentionPolicy_MinSize_ShouldDestroyExcessAboveMinSize()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<PoolableItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<PoolableItem, MonoPool<PoolableItem>>(
+                comp, minSize: 1, maxSize: 5, preWarmSize: 2, retentionPolicy: PoolRetentionPolicy.MinSize);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<PoolableItem>>();
+
+            var item1 = pool.Take();
+            var item2 = pool.Take();
+
+            pool.Return(item1);
+            pool.Return(item2);
+
+            yield return null;
+
+            (item1 != null).Should().BeTrue();
+            (item2 == null).Should().BeTrue();
+        }
+
+        [UnityTest]
+        public IEnumerator RetentionPolicy_PreWarmSize_ShouldDestroyExcessAbovePreWarmSize()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<PoolableItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<PoolableItem, MonoPool<PoolableItem>>(
+                comp, minSize: 0, maxSize: 5, preWarmSize: 2, retentionPolicy: PoolRetentionPolicy.PreWarmSize);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<PoolableItem>>();
+
+            var item1 = pool.Take();
+            var item2 = pool.Take();
+            var item3 = pool.Take();
+
+            pool.Return(item1);
+            pool.Return(item2);
+            pool.Return(item3);
+
+            yield return null;
+
+            (item1 != null).Should().BeTrue();
+            (item2 != null).Should().BeTrue();
+            (item3 == null).Should().BeTrue();
+        }
+
+        [UnityTest]
+        public IEnumerator RetentionPolicy_MaxSize_ShouldDestroyExcessAboveMaxSize()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<PoolableItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<PoolableItem, MonoPool<PoolableItem>>(
+                comp, minSize: 0, maxSize: 2, preWarmSize: 1, retentionPolicy: PoolRetentionPolicy.MaxSize);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<PoolableItem>>();
+
+            var item1 = pool.Take();
+            var item2 = pool.Take();
+            var item3 = pool.Take();
+
+            pool.Return(item1);
+            pool.Return(item2);
+            pool.Return(item3);
+
+            yield return null;
+
+            (item1 != null).Should().BeTrue();
+            (item2 != null).Should().BeTrue();
+            (item3 == null).Should().BeTrue();
+        }
+
+        [Test]
+        public void Take_AfterDispose_ShouldThrowObjectDisposedException()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<SimpleItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<SimpleItem, MonoPool<SimpleItem>>(comp);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<SimpleItem>>();
+
+            pool.Dispose();
+
+            Action act = () => pool.Take();
+            act.Should().Throw<ObjectDisposedException>();
+        }
+
+        [Test]
+        public void TakeWithData_AfterDispose_ShouldThrowObjectDisposedException()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<DataItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<DataItem, MonoPool<string, DataItem>>(comp);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<string, DataItem>>();
+
+            pool.Dispose();
+
+            Action act = () => pool.Take("data");
+            act.Should().Throw<ObjectDisposedException>();
+        }
+
+        [Test]
+        public void Return_AfterDispose_ShouldThrowObjectDisposedException()
+        {
+            prefab = new GameObject("Prefab");
+            var comp = prefab.AddComponent<SimpleItem>();
+
+            var builder = new ContainerBuilder();
+            builder.BindMonoPool<SimpleItem, MonoPool<SimpleItem>>(comp);
+            container = builder.Build();
+            var pool = container.Single<MonoPool<SimpleItem>>();
+
+            var item = pool.Take();
+            try
+            {
+                pool.Dispose();
+
+                Action act = () => pool.Return(item);
+                act.Should().Throw<ObjectDisposedException>();
+            }
+            finally
+            {
+                if (item != null) Object.DestroyImmediate(item.gameObject);
+            }
+        }
     }
 }

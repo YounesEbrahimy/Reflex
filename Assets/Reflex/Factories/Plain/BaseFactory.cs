@@ -13,7 +13,7 @@ namespace Reflex.Factories.Plain
         {
         }
 
-        public void Setup(Container container)
+        internal void Setup(Container container)
         {
             this.container = container;
         }
